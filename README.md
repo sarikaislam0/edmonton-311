@@ -1,4 +1,4 @@
-# SQL Anlysis of Edmonton 311 Requests
+# SQL Analysis of Edmonton 311 Requests
 SQL analysis of Edmonton 311 service requests: seasonal demand, neighbourhood patterns, and how residents contact the city, using DuckDB and and City of Edmonton open data. 
 
 ## Overview 
