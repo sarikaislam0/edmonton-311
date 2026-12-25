@@ -27,7 +27,90 @@ This project analyzes Edmonton's 311 service request data to understand when res
 
 ## Key findings
 - Which categories peak in each month?
+```sql
+CREATE OR REPLACE TABLE requests AS
+SELECT
+  CAST(year AS INTEGER) AS year, -- make year a whole number
+  CAST(month_number AS INTEGER) AS month_number, -- 1 = January ... 12 = December
+  trim(regexp_replace(service_category, '\s+', ' ', 'g')) AS category -- tidy repeated spaces in names
+FROM
+  read_csv(
+    'https://data.edmonton.ca/resource/q7ua-agfg.csv?$select=year,month_number,service_category&$where=year%20in(2024,2025)&$limit=3000000'
+  );
+```
+```sql
+-- total requests per category per month
+SELECT
+  category,
+  month_number,
+  COUNT(*) AS total
+FROM
+  requests
+GROUP BY
+  1,
+  2
+ORDER BY
+  1,
+  2;
+  ```
+  ```sql
+  SELECT
+  category,
+  MAX(total) AS max_requests,
+  arg_max(month_number, total) AS peak_month -- arg_max(a,b) returns the corresponding value of a from the row where b is the max
+FROM
+  (
+    SELECT
+      category,
+      month_number,
+      COUNT(*) AS total
+    FROM
+      requests
+    GROUP BY
+      1,
+      2
+  )
+GROUP BY
+  category
+ORDER BY
+  max_requests DESC;
+```
 
+```sql
+SELECT
+  CASE
+    WHEN peak_month IN (12, 1, 2) THEN 'Winter'
+    WHEN peak_month IN (3, 4, 5) THEN 'Spring'
+    WHEN peak_month IN (6, 7, 8) THEN 'Summer'
+    WHEN peak_month IN (9, 10, 11) THEN 'Fall'
+  END AS peak_season,
+  COUNT(*) AS num_categories,
+  list(category) AS categories
+FROM
+  (
+    SELECT
+      category,
+      arg_max(month_number, total) AS peak_month
+    FROM
+      (
+        SELECT
+          category,
+          month_number,
+          COUNT(*) AS total
+        FROM
+          requests
+        GROUP BY
+          1,
+          2
+      )
+    GROUP BY
+      1
+  )
+GROUP BY
+  1
+ORDER BY
+  2 DESC;
+```
 | Season | Number of Categories | Categories |
 |:---:|:---:|---|
 |Summer|	84	|Monthly Payment Plan, City Council Comments, Tax Account - Inquiries/Requests, Picnic Sites, Neighbourhood Renewal, Great Neighbourhoods, Maintenance - Plumbing, Facilities, Cemeteries, Project Management, City Council Call Transfer, Parking, Refund Request/Inquiry, General Inquiry, Collection and Disposal Services-Garbage, Found Pets, Maintenance - ETS, Maintenance - Road Services and Repairs, Inspection/Permit Queries, Pests - Non Insect, Horticulture, Follow Up, Bike Lanes, Recreation and Leisure Centres, Private Parking Complaints, Zoning Bylaw Compliance, Programs - Residential, Pests - Tree, Plumbing and Gas Safety Code Compliance, Permits - Fuel Tanks, Turf, Parks and Playgrounds, Golf Courses, Animal Complaints, Maintenance - Parks, Beautification, Pruning, Open 311, Permits - Parking, Programs and Events, Programs - ETS, Non Profit Housing, Events, Maintenance - Auxillary, Bylaw Complaints, Provincial Legislations, Maintenance - Parking Lot, City Hall, Permits - Road Use, Assessment - Industrial, Tax Exemption, Valley Zoo, Maintenance - Sidewalk/Concrete, Animal Pick Up Request, Facility Bookings and Rentals, Inspections - Electrical, Bees/Wasps, Maintenance - Facilities, FOIP, Vegetation Management, Maintenance - Trails, Email, Maintenance - Playgrounds, Pests - Insect, Footbridges, Public Involvement, Stadiums and Sportsfields, Stormwater Utility and Flood Proofing, General Information, Trees, Utilities, Fort Edmonton Park, Lost Pets, General Lot Grading, Broken Branch, Provincial Government, Right of Way, Fire Safety and Prevention, Maintenance - Site Furnishings, Commendations and Complaints, Request Copy of Tax Notice, Census, Open Spaces, Arena and Outdoor Skating|
@@ -37,6 +120,35 @@ This project analyzes Edmonton's 311 service request data to understand when res
 
 
 - Top 20 Categories and their Busiest Neighbourhoods
+```sql
+CREATE OR REPLACE TABLE requests_hood AS
+SELECT
+  CAST(year AS INTEGER) AS year,                                        -- year of the request
+  CAST(neighbourhood_id AS INTEGER) AS neighbourhood_id,                -- numeric ID, safest thing to join on
+  neighbourhood,                                                        -- neighbourhood name
+  trim(regexp_replace(service_category, '\s+', ' ', 'g')) AS category   -- tidy repeated spaces
+FROM read_csv('https://data.edmonton.ca/resource/q7ua-agfg.csv?$select=year,neighbourhood_id,neighbourhood,service_category&$where=year%20in(2024,2025)%20AND%20neighbourhood_id%20IS%20NOT%20NULL&$limit=3000000');
+
+SELECT COUNT(*) AS row_count FROM requests_hood;
+
+```
+```sql
+WITH hood_requests AS (
+  SELECT
+    neighbourhood,
+    category,
+    COUNT(*) AS requests -- requests per neighbourhood per category
+  FROM requests_hood
+  GROUP BY category, neighbourhood
+)
+SELECT
+  category,
+  arg_max(neighbourhood, requests) AS top_neighbourhood, -- the neighbourhood with the most requests
+  MAX(requests) AS top_requests -- the number of requests the neighbourhood had
+FROM hood_requests
+GROUP BY category
+ORDER BY top_requests DESC;
+```
 
 | Rank | Category | Top neighbourhood | Requests |
 |-----:|----------|-------------------|---------:|
@@ -62,6 +174,16 @@ This project analyzes Edmonton's 311 service request data to understand when res
 | 20 | Potholes | DOWNTOWN | 326 |
 
 - Busiest Years
+```sql
+CREATE OR REPLACE TABLE requests_all AS
+SELECT
+  CAST(year AS INTEGER) AS year,                                        -- year of the request
+  CAST(month_number AS INTEGER) AS month_number,                        -- 1 = January ... 12 = December
+  trim(regexp_replace(service_category, '\s+', ' ', 'g')) AS category   -- tidy repeated spaces
+FROM read_csv('https://data.edmonton.ca/resource/q7ua-agfg.csv?$select=year,month_number,service_category&$limit=3000000');
+
+SELECT year, COUNT(*) AS requests FROM requests_all GROUP BY 1 ORDER BY 1;
+```
 
 |Year|	Number of Requests|
 |:---:|:---:|
